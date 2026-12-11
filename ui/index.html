@@ -282,13 +282,13 @@
       </div>
     </section>
 
-    <!-- §03 LIVE WORKBENCH -->
+    <!-- §03 INTERACTIVE TRACE REPLAY WORKBENCH -->
     <section class="section" id="workbench">
-      <div class="section-kicker">§03 · Interactive Live Runtime</div>
-      <h2>Run a live tau2-bench scenario and approve an action</h2>
+      <div class="section-kicker">§03 · Interactive Trace &amp; Approval Replay</div>
+      <h2>Replay a recorded tau2-bench run and step through the approval gate</h2>
       <div class="section-intro">
         <p>
-          Pick any of the 30 Retail, Airline, or Telecom scenarios to run live against Claude Haiku 4.5 on AWS Bedrock (<code>temperature = 0.25</code>). When the LangGraph Policy Agent proposes a state-mutating write, it pauses at <code>PENDING_APPROVAL</code> so you can inspect every pending write call, policy rule, and OpenTelemetry span before clicking <strong>Approve &amp; Resume</strong> or <strong>Reject</strong>.
+          Pick any of the 30 Retail, Airline, or Telecom scenarios to replay its recorded Claude Haiku 4.5 trajectory (<code>temperature = 0.25</code>) from our 180-run AWS Bedrock benchmark. When the LangGraph Policy Agent proposes a state-mutating write, the replay pauses at <code>PENDING_APPROVAL</code> so you can inspect the write call, policy rule, and OpenTelemetry spans before clicking <strong>Approve &amp; Resume</strong> or <strong>Reject</strong>.
         </p>
       </div>
 
@@ -305,7 +305,7 @@
               <option value="baseline">Flat ReAct Baseline (same policy prompt)</option>
             </select>
           </div>
-          <button type="button" class="btn btn-accent" id="wb-run-btn" style="height:42px;" disabled>▶ Run live on Bedrock</button>
+          <button type="button" class="btn btn-accent" id="wb-run-btn" style="height:42px;" disabled>▶ Replay recorded trace</button>
         </div>
 
         <div class="prompt-box" id="wb-prompt-preview">Loading scenarios…</div>
@@ -342,7 +342,7 @@
             </div>
 
             <div class="prompt-box" id="wb-final-answer" style="margin-top:0.65rem;min-height:68px;">
-              Click <strong>Run live on Bedrock</strong> to test this scenario. Try <code>retail_40</code> (switch payment method) or <code>telecom_12</code> (overdue bill recovery) to trigger the interactive approval pause, or <code>airline_48</code> to watch the policy gate block an ineligible cancellation.
+              Click <strong>Replay recorded trace</strong> to step through any recorded scenario. Try <code>retail_40</code> (switch payment method) or <code>telecom_12</code> (overdue bill recovery) to step through the interactive approval pause, or <code>airline_48</code> to inspect the policy gate blocking an ineligible cancellation.
             </div>
 
             <div class="trace-list" id="wb-tool-list"></div>

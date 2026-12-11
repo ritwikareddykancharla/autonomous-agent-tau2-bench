@@ -50,6 +50,7 @@ def handler(event: dict[str, Any], context: Any = None, *, runner: Tau2AgentRunn
                 "model_id": BEDROCK_MODEL_ID,
                 "region": AWS_REGION,
                 "mcp_sdk_available": MCP_SDK_AVAILABLE,
+                "live_bedrock_enabled": False,
                 "tasks_loaded": len(load_tasks_30()),
             },
         )
@@ -81,6 +82,17 @@ def handler(event: dict[str, Any], context: Any = None, *, runner: Tau2AgentRunn
         return _resp(404, {"error": "results.json not found"})
 
     if method == "POST" and path.rstrip("/") == "/api/run":
+        if runner is None:
+            return _resp(
+                403,
+                {
+                    "error": (
+                        "Live AWS Bedrock execution is disabled on the public deployment to prevent "
+                        "unauthenticated credit usage. Replay any of the 30 recorded tau2-bench "
+                        "trajectories in the workbench or run locally with your own AWS credentials."
+                    )
+                },
+            )
         try:
             body = _parse_body(event)
             task_id = str(body.get("task_id", "")).strip()
@@ -88,8 +100,7 @@ def handler(event: dict[str, Any], context: Any = None, *, runner: Tau2AgentRunn
             temperature = float(body.get("temperature", 0.15))
             if arm not in {"production", "baseline"}:
                 return _resp(400, {"error": "arm must be 'production' or 'baseline'"})
-            active_runner = runner or Tau2AgentRunner()
-            result = active_runner.run_task(
+            result = runner.run_task(
                 task_id,
                 arm=arm,
                 temperature=temperature,
@@ -103,6 +114,16 @@ def handler(event: dict[str, Any], context: Any = None, *, runner: Tau2AgentRunn
             return _resp(status, {"error": str(exc)})
 
     if method == "POST" and path.rstrip("/") == "/api/approve":
+        if runner is None:
+            return _resp(
+                403,
+                {
+                    "error": (
+                        "Live AWS Bedrock checkpoint resume is disabled on the public deployment to "
+                        "prevent unauthenticated credit usage."
+                    )
+                },
+            )
         try:
             body = _parse_body(event)
             checkpoint_id = str(body.get("checkpoint_id", "")).strip()
@@ -111,8 +132,7 @@ def handler(event: dict[str, Any], context: Any = None, *, runner: Tau2AgentRunn
             checkpoint_payload = body.get("checkpoint_payload")
             if not checkpoint_id or decision not in {"approve", "reject"}:
                 return _resp(400, {"error": "checkpoint_id and decision ('approve'|'reject') are required"})
-            active_runner = runner or Tau2AgentRunner()
-            result = active_runner.approve_checkpoint(
+            result = runner.approve_checkpoint(
                 checkpoint_id=checkpoint_id,
                 decision=decision,
                 reviewer_note=reviewer_note,
