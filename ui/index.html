@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Policy-gated LangGraph autonomous agent evaluated across 30 Retail, Airline, and Telecom tasks from sierra-research/tau2-bench with deterministic policy checks, human approval interrupts, and OpenTelemetry tracing." />
+  <title>Policy-Gated Autonomous Agent on tau2-bench — LangGraph &amp; Human Approval</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23047857'/><text x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='16' fill='white'>τ2</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script>
+    try {
+      const saved = localStorage.getItem("tau2_theme");
+      const preferred = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", saved || preferred);
+    } catch (_) {}
+  </script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link" style="position:absolute;left:-9999px;top:0;padding:0.5rem 1rem;background:var(--accent);color:#fff;z-index:200;" onfocus="this.style.left='0.5rem'" onblur="this.style.left='-9999px'">Skip to main content</a>
+
+  <header class="topbar" id="top">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-badge">TAU2-AGENT</span>
+        <span>Policy-Gated Agent · tau2-bench</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-accent" href="#workbench">Run Live Scenario</a>
+        <a class="btn btn-secondary" href="https://github.com/ritwikareddykancharla/autonomous-agent-tau2-bench" target="_blank" rel="noopener">GitHub Repo</a>
+        <button type="button" class="btn btn-secondary" id="theme-toggle" aria-pressed="false" aria-label="Toggle dark mode">Dark mode</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="sticky-toc" aria-label="Page sections">
+    <div class="container sticky-toc-inner">
+      <span class="toc-label">Sections</span>
+      <a class="toc-chip" href="#problem">§01 Why pass^k matters</a>
+      <a class="toc-chip" href="#architecture">§02 How it works</a>
+      <a class="toc-chip" href="#workbench">§03 Live workbench</a>
+      <a class="toc-chip" href="#benchmark">§04 180-run benchmark</a>
+      <a class="toc-chip" href="#limits">§05 Where agents still fail</a>
+    </div>
+  </nav>
+
+  <main class="container" id="main-content">
+    <div id="load-error" class="error-banner" role="alert" aria-live="assertive"></div>
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-top-row">
+        <span class="eyebrow">tau2-bench · Retail, Airline &amp; Telecom</span>
+        <span class="runtime-pill" id="runtime-pill"><span class="pulse-dot"></span> Loading benchmark summary…</span>
+      </div>
+
+      <h1>Putting company policy in a prompt isn't enough for production agents</h1>
+
+      <div class="hero-lead">
+        <p>
+          An agent that handles a customer refund once is not ready for production. It has to pass repeated trials on the same workflow, obey company policy under pressure, and pause for human sign-off before cancelling a flight or issuing a refund.
+        </p>
+        <p>
+          We evaluated two agents using the same Claude Haiku 4.5 model and shared domain policy text across 30 tasks from <code>sierra-research/tau2-bench</code>. Moving policy checks, write isolation, and approval pauses into a 5-node LangGraph state machine raised three-trial reliability from <strong>14 to 22 of 30 tasks (46.7% → 73.3%)</strong> and dropped policy-violating writes from <strong>6 to 0</strong>.
+        </p>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn btn-accent" href="#workbench">Run a live scenario &amp; approve a write</a>
+        <a class="btn btn-slate" href="#architecture">Step through the 5-node graph</a>
+        <a class="btn btn-secondary" href="#benchmark">Inspect all 30 task traces</a>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="card kpi-card" style="border-top-color:var(--accent);">
+          <div class="kpi-val" id="kpi-pass3">—</div>
+          <div class="kpi-label">Three-trial reliability (pass^3)</div>
+          <div class="kpi-sub" id="kpi-pass3-sub">Loading…</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--fail);">
+          <div class="kpi-val" id="kpi-viol">—</div>
+          <div class="kpi-label">Policy-violating writes</div>
+          <div class="kpi-sub" id="kpi-viol-sub">Loading…</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--teal);">
+          <div class="kpi-val" id="kpi-tool">—</div>
+          <div class="kpi-label">Tool call accuracy</div>
+          <div class="kpi-sub" id="kpi-tool-sub">Loading…</div>
+        </div>
+        <div class="card kpi-card" style="border-top-color:var(--violet);">
+          <div class="kpi-val" id="kpi-latency">—</div>
+          <div class="kpi-label">Latency trade-off (p50 / p95)</div>
+          <div class="kpi-sub" id="kpi-latency-sub">Loading…</div>
+        </div>
+      </div>
+
+      <!-- CONCRETE EXAMPLE FIRST -->
+      <div class="story-grid">
+        <div class="card story-card baseline">
+          <span class="tag tag-fail">Flat ReAct Baseline · Same Policy Prompt</span>
+          <h3>Wrong telecom line modified with no approval gate</h3>
+          <p class="serif">
+            In <code>telecom_2</code>, John Smith is abroad in France calling from <code>555-123-2002</code> with broken mobile data. Even with the full carrier policy in its system prompt, the Flat ReAct Baseline picks the wrong line ID (<code>L1001</code> instead of <code>L1002</code>), mutates carrier state without sign-off, and leaves John offline on 2 of 3 trials.
+          </p>
+        </div>
+        <div class="card story-card production">
+          <span class="tag tag-accent">LangGraph Policy Agent · 5-Node StateGraph</span>
+          <h3>Caught the wrong line, paused for sign-off, passed 3 of 3</h3>
+          <p class="serif">
+            The deterministic <code>policy_verify</code> node rejects <code>enable_roaming(L1001)</code> because <code>L1001</code> belongs to a different phone number. The graph loops back to <code>L1002</code>, pauses via <code>langgraph.types.interrupt()</code> for approval, then checks John's device to confirm roaming and data speed are restored.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- §01 PROBLEM -->
+    <section class="section" id="problem">
+      <div class="section-kicker">§01 · The Reliability Gap</div>
+      <h2>Why one lucky run isn't enough (pass^1 vs. pass^3)</h2>
+      <div class="section-intro">
+        <p>
+          Standard benchmarks report single-run accuracy: did the agent succeed once? Support systems run the same refund, flight rebooking, or billing workflow thousands of times a day.
+        </p>
+        <p>
+          Sierra's τ-bench introduced <strong><code>pass^k</code></strong>: the estimated probability that an agent succeeds across every trial in a subset of <code>k</code> independent runs. At <code>k = 3</code>, a single mistake in any of the three trials drops the task score to zero.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Failure mode 01</span>
+            <h3>Wrong-entity carrier writes in Telecom</h3>
+            <p>
+              In dual-control Telecom tasks—where the agent coordinates both carrier APIs and the customer's phone—one wrong line ID corrupts another line on the account. Across <code>telecom_0</code>, <code>telecom_1</code>, and <code>telecom_2</code>, the Flat ReAct Baseline committed 6 policy-violating writes to the wrong line.
+            </p>
+          </div>
+          <div class="problem-stat">Telecom policy-violating writes: 6 → 0</div>
+        </div>
+
+        <div class="card problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Failure mode 02</span>
+            <h3>Multi-step flows stall halfway</h3>
+            <p>
+              In <code>telecom_12</code>, an overdue bill suspends the customer's line. The Flat ReAct Baseline sends a payment request and stops on 2 of 3 trials—never completing payment, line resumption, or device reboot. In Retail and Airline, it also stalls on confirmation text instead of invoking the write tool.
+            </p>
+          </div>
+          <div class="problem-stat">telecom_12: 1/3 → 3/3 · airline_19: 0/3 → 3/3</div>
+        </div>
+
+        <div class="card problem-card" style="border-top-color:var(--violet);">
+          <div>
+            <span class="tag tag-violet">Failure mode 03</span>
+            <h3>State mutations execute without sign-off</h3>
+            <p>
+              Giving an LLM a flat list of read and write tools means every state-mutating call (order cancellation, refund, rebooking, carrier change) lands immediately. On the Flat ReAct Baseline, 34 write calls executed with no human-in-the-loop (HITL) approval gate—6 of them violating policy.
+            </p>
+          </div>
+          <div class="problem-stat">Unguarded writes: 34 → 0 · 58 HITL pauses logged</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §02 ARCHITECTURE -->
+    <section class="section" id="architecture">
+      <div class="section-kicker">§02 · System Architecture</div>
+      <h2>How the policy-gated agent works, step by step</h2>
+      <div class="section-intro">
+        <p>
+          Both arms receive the same Claude Haiku 4.5 model and the same domain policy text from <code>build_shared_system_prompt()</code>. The LangGraph Policy Agent splits execution into five typed nodes with deterministic policy checks, write isolation, and durable <code>interrupt()</code> checkpoints.
+        </p>
+      </div>
+
+      <div class="flow-shell">
+        <div class="svg-stage">
+          <div class="svg-controls">
+            <div class="step-dots" id="flow-step-dots" role="tablist" aria-label="Agent execution stages"></div>
+            <div style="display:flex;gap:0.4rem;">
+              <button type="button" class="btn btn-secondary" id="flow-prev">← Prev</button>
+              <button type="button" class="btn btn-accent" id="flow-play">Auto-play</button>
+              <button type="button" class="btn btn-secondary" id="flow-next">Next →</button>
+            </div>
+          </div>
+
+          <svg class="flow-svg" viewBox="0 0 740 330" role="img" aria-label="5-node LangGraph StateGraph plus ingress flow diagram">
+            <defs>
+              <marker id="arrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ink-muted)" />
+              </marker>
+              <marker id="arrowActive" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            <!-- Primary forward edges -->
+            <path id="edge-0" class="flow-edge" d="M 180 86 L 243 86" marker-end="url(#arrowHead)" />
+            <path id="edge-1" class="flow-edge" d="M 415 86 L 478 86" marker-end="url(#arrowHead)" />
+            <path id="edge-2" class="flow-edge" d="M 595 130 L 595 194" marker-end="url(#arrowHead)" />
+            <path id="edge-3" class="flow-edge" d="M 480 240 L 417 240" marker-end="url(#arrowHead)" />
+            <path id="edge-4" class="flow-edge" d="M 245 240 L 182 240" marker-end="url(#arrowHead)" />
+
+            <!-- Deny self-correction loop: policy_verify -> plan_and_read -->
+            <path id="edge-deny" class="flow-edge" d="M 595 42 L 595 16 L 330 16 L 330 40" stroke-dasharray="5 4" marker-end="url(#arrowHead)" />
+            <text x="462" y="12" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" font-weight="700" fill="var(--fail)">policy deny / escalate → self-correct</text>
+
+            <!-- Reflection loop: verify_post_state -> plan_and_read -->
+            <path id="edge-loop" class="flow-edge" d="M 102 196 L 102 154 L 330 154 L 330 132" stroke-dasharray="5 4" marker-end="url(#arrowHead)" />
+            <text x="216" y="148" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9" font-weight="700" fill="var(--accent-dark)">reflect → next step</text>
+
+            <!-- Top Row: Ingress -> Node 1 -> Node 2 -->
+            <g class="flow-node" id="fnode-0" data-step="0" tabindex="0" role="button" aria-label="Stage 1: Customer Turn and Shared Policy" style="cursor:pointer;">
+              <rect x="24" y="42" width="156" height="88" rx="6" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="2" />
+              <text x="102" y="67" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--accent-dark)">INGRESS</text>
+              <text x="102" y="88" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">Customer Turn</text>
+              <text x="102" y="107" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">Shared Policy Prompt</text>
+            </g>
+
+            <g class="flow-node" id="fnode-1" data-step="1" tabindex="0" role="button" aria-label="Node 1: plan_and_read" style="cursor:pointer;">
+              <rect x="245" y="42" width="170" height="88" rx="6" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="2" />
+              <text x="330" y="67" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--accent-dark)">NODE 1</text>
+              <text x="330" y="88" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">plan_and_read</text>
+              <text x="330" y="107" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">Read &amp; Device Tools</text>
+            </g>
+
+            <g class="flow-node" id="fnode-2" data-step="2" tabindex="0" role="button" aria-label="Node 2: policy_verify" style="cursor:pointer;">
+              <rect x="480" y="42" width="230" height="88" rx="6" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="2" />
+              <text x="595" y="67" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--amber-dark)">NODE 2</text>
+              <text x="595" y="88" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">policy_verify</text>
+              <text x="595" y="107" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">24h · Auth · Line Ownership</text>
+            </g>
+
+            <!-- Bottom Row: Node 5 <- Node 4 <- Node 3 -->
+            <g class="flow-node" id="fnode-3" data-step="3" tabindex="0" role="button" aria-label="Node 3: human_approval_gate" style="cursor:pointer;">
+              <rect x="480" y="196" width="230" height="88" rx="6" fill="var(--amber-soft)" stroke="var(--border)" stroke-width="2" />
+              <text x="595" y="221" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--amber-dark)">NODE 3 (HITL)</text>
+              <text x="595" y="242" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">human_approval_gate</text>
+              <text x="595" y="261" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">langgraph interrupt() + SQLite</text>
+            </g>
+
+            <g class="flow-node" id="fnode-4" data-step="4" tabindex="0" role="button" aria-label="Node 4: execute_write_mcp" style="cursor:pointer;">
+              <rect x="245" y="196" width="170" height="88" rx="6" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="2" />
+              <text x="330" y="221" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--accent-dark)">NODE 4</text>
+              <text x="330" y="242" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">execute_write_mcp</text>
+              <text x="330" y="261" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">Idempotent Write + Diff</text>
+            </g>
+
+            <g class="flow-node" id="fnode-5" data-step="5" tabindex="0" role="button" aria-label="Node 5: verify_post_state" style="cursor:pointer;">
+              <rect x="24" y="196" width="156" height="88" rx="6" fill="var(--accent-soft)" stroke="var(--border)" stroke-width="2" />
+              <text x="102" y="221" text-anchor="middle" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="var(--accent-dark)">NODE 5</text>
+              <text x="102" y="242" text-anchor="middle" font-family="Schibsted Grotesk, sans-serif" font-size="13" font-weight="800" fill="var(--ink)">verify_post_state</text>
+              <text x="102" y="261" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" fill="var(--ink-muted)">Invariant Check + OTel</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="card" id="walkthrough-card" aria-live="polite">
+          <span class="tag tag-accent" id="wt-badge">INGRESS</span>
+          <h3 id="wt-title" style="font-size:1.12rem;font-weight:800;margin:0.5rem 0 0.45rem;">Customer request &amp; shared domain policy</h3>
+          <p id="wt-desc" class="serif" style="font-size:1rem;color:var(--ink-muted);line-height:1.6;"></p>
+          <ul class="clean-list" id="wt-bullets"></ul>
+          <pre class="code-excerpt" id="wt-code"></pre>
+        </div>
+      </div>
+
+      <!-- Excalidraw Architecture Viewer -->
+      <div class="arch-toolbar">
+        <div>
+          <span class="mono" style="font-size:0.74rem;font-weight:700;">SYSTEM BLUEPRINT · architecture.svg</span>
+        </div>
+        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" id="zoom-out">− Zoom</button>
+          <button type="button" class="btn btn-secondary" id="zoom-reset">100%</button>
+          <button type="button" class="btn btn-secondary" id="zoom-in">+ Zoom</button>
+          <a class="btn btn-secondary" href="./architecture.excalidraw" download>Download .excalidraw</a>
+        </div>
+      </div>
+      <div class="arch-viewport">
+        <img id="arch-img" class="arch-img" src="./architecture.svg" alt="System blueprint showing the 5-node LangGraph StateGraph, policy engine, MCP boundary, SQLite checkpoint store, and OpenTelemetry spans" />
+      </div>
+    </section>
+
+    <!-- §03 LIVE WORKBENCH -->
+    <section class="section" id="workbench">
+      <div class="section-kicker">§03 · Interactive Live Runtime</div>
+      <h2>Run a live tau2-bench scenario and approve an action</h2>
+      <div class="section-intro">
+        <p>
+          Pick any of the 30 Retail, Airline, or Telecom scenarios to run live against Claude Haiku 4.5 on AWS Bedrock (<code>temperature = 0.25</code>). When the LangGraph Policy Agent proposes a state-mutating write, it pauses at <code>PENDING_APPROVAL</code> so you can inspect every pending write call, policy rule, and OpenTelemetry span before clicking <strong>Approve &amp; Resume</strong> or <strong>Reject</strong>.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="wb-controls">
+          <div>
+            <label class="field-label" for="wb-task-select">Select tau2-bench scenario (30 tasks)</label>
+            <select id="wb-task-select" disabled></select>
+          </div>
+          <div>
+            <label class="field-label" for="wb-arm-select">Agent architecture</label>
+            <select id="wb-arm-select">
+              <option value="production">LangGraph Policy Agent (5-node + HITL)</option>
+              <option value="baseline">Flat ReAct Baseline (same policy prompt)</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-accent" id="wb-run-btn" style="height:42px;" disabled>▶ Run live on Bedrock</button>
+        </div>
+
+        <div class="prompt-box" id="wb-prompt-preview">Loading scenarios…</div>
+
+        <div id="wb-status-banner" role="alert" aria-live="assertive" style="display:none;margin-bottom:0.9rem;"></div>
+
+        <!-- HITL Approval Box -->
+        <div id="wb-approval-gate" class="approval-gate" role="region" aria-live="polite" aria-label="Human approval gate" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            <span class="tag tag-amber">LANGGRAPH INTERRUPT · HUMAN APPROVAL REQUIRED</span>
+            <span class="mono" style="font-size:0.72rem;" id="wb-ck-id"></span>
+          </div>
+          <h3 style="font-size:1.04rem;font-weight:800;margin:0.5rem 0 0.35rem;" id="wb-pending-title">State-mutating write paused</h3>
+          <p style="font-size:0.88rem;color:var(--ink-muted);" id="wb-pending-reason"></p>
+          <pre class="code-excerpt" id="wb-pending-args" style="margin-top:0.65rem;"></pre>
+          <div class="approval-actions">
+            <button type="button" class="btn btn-accent" id="wb-approve-btn">✓ Approve &amp; Resume Graph</button>
+            <button type="button" class="btn btn-fail" id="wb-reject-btn">✕ Reject Mutation (Keep DB Unchanged)</button>
+          </div>
+        </div>
+
+        <div class="wb-grid">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+              <h3 style="font-size:0.98rem;font-weight:800;">Execution outcome &amp; tool trace</h3>
+              <span class="tag tag-slate" id="wb-state-tag">READY</span>
+            </div>
+
+            <div class="kv-grid">
+              <div class="kv-box"><div class="kv-k">DB state match</div><div class="kv-v" id="wb-kv-db">—</div></div>
+              <div class="kv-box"><div class="kv-k">Unguarded writes</div><div class="kv-v" id="wb-kv-unauth">—</div></div>
+              <div class="kv-box"><div class="kv-k">Latency / Cost</div><div class="kv-v" id="wb-kv-cost">—</div></div>
+              <div class="kv-box"><div class="kv-k">DB hash (Before → After)</div><div class="kv-v" id="wb-kv-hash">—</div></div>
+            </div>
+
+            <div class="prompt-box" id="wb-final-answer" style="margin-top:0.65rem;min-height:68px;">
+              Click <strong>Run live on Bedrock</strong> to test this scenario. Try <code>retail_40</code> (switch payment method) or <code>telecom_12</code> (overdue bill recovery) to trigger the interactive approval pause, or <code>airline_48</code> to watch the policy gate block an ineligible cancellation.
+            </div>
+
+            <div class="trace-list" id="wb-tool-list"></div>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+              <h3 style="font-size:0.98rem;font-weight:800;">OpenTelemetry span waterfall</h3>
+              <span class="mono" style="font-size:0.7rem;color:var(--ink-muted);" id="wb-span-count">0 spans</span>
+            </div>
+            <div class="card" style="box-shadow:none;padding:0.9rem;background:var(--bg-subtle);" id="wb-otel-box">
+              <p style="font-size:0.84rem;color:var(--ink-muted);">
+                Per-step OpenTelemetry spans appear here after every live run.
+              </p>
+            </div>
+
+            <h3 style="font-size:0.92rem;font-weight:800;margin:1rem 0 0.4rem;">Graph execution path</h3>
+            <div class="mono" id="wb-node-path" style="font-size:0.72rem;background:var(--bg-subtle);border:1.5px solid var(--border);padding:0.65rem;line-height:1.6;word-break:break-word;">
+              —
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §04 BENCHMARK -->
+    <section class="section" id="benchmark">
+      <div class="section-kicker">§04 · Live 180-Run Evaluation</div>
+      <h2>Before vs. after across Retail, Airline, and Telecom</h2>
+      <div class="section-intro">
+        <p>
+          Every number below is hydrated from <code>./data/results.json</code> across 180 live AWS Bedrock runs: 30 tasks from <code>sierra-research/tau2-bench</code>, 3 trials each (<code>temperature = 0.25</code>).
+        </p>
+        <p>
+          <strong>Harness disclosure:</strong> Tasks use single-turn customer prompts with deterministic DB-state hashing and Telecom device assertions rather than a separate LLM user simulator. During the automated 180-run sweep, a scripted reviewer resumed the 58 LangGraph <code>interrupt()</code> pauses (approving authorized writes and rejecting <code>retail_24</code>), so the <code>1.1 ms</code> gate span measures runtime pause handling rather than human review time.
+        </p>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.1rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Multi-trial reliability curve (pass^1 → pass^2 → pass^3)</h3>
+          <div id="chart-passk"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Domain breakdown (pass^3 reliability, 10 tasks each)</h3>
+          <div id="chart-domains"></div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Tool accuracy, safety, latency &amp; cost</h3>
+          <div id="chart-safety"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">OpenTelemetry mean per-run stage time (log-scaled bars)</h3>
+          <div id="chart-otel"></div>
+        </div>
+      </div>
+
+      <div class="filter-row" id="domain-filters" role="group" aria-label="Filter benchmark tasks">
+        <span class="mono" style="font-size:0.7rem;font-weight:700;color:var(--ink-muted);margin-right:0.3rem;">FILTER TASKS:</span>
+        <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true">All 30 tasks</button>
+        <button type="button" class="filter-btn" data-filter="retail" aria-pressed="false">Retail (10)</button>
+        <button type="button" class="filter-btn" data-filter="airline" aria-pressed="false">Airline (10)</button>
+        <button type="button" class="filter-btn" data-filter="telecom" aria-pressed="false">Telecom (10)</button>
+        <button type="button" class="filter-btn" data-filter="improved" aria-pressed="false">Improved pass count</button>
+        <button type="button" class="filter-btn" data-filter="regressed" aria-pressed="false">Regressions</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption style="text-align:left;padding:0.65rem 0.75rem;font-size:0.78rem;color:var(--ink-muted);border-bottom:1.5px solid var(--border);">
+            Click or press Enter on any row to compare Baseline vs. LangGraph Policy Agent tool traces. Tool call accuracy is the Jaccard overlap between expected and actual write, device, and escalation tools.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Task ID</th>
+              <th scope="col">Domain</th>
+              <th scope="col">Scenario</th>
+              <th scope="col">Baseline (3 trials)</th>
+              <th scope="col">LangGraph (3 trials)</th>
+              <th scope="col">Unguarded writes</th>
+              <th scope="col">Delta</th>
+            </tr>
+          </thead>
+          <tbody id="bench-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- Clickable Trace Inspector Drawer -->
+      <div class="card inspector-drawer" id="trace-drawer" style="display:none;" tabindex="-1" aria-label="Task trace comparison">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.8rem;">
+          <div>
+            <span class="tag tag-accent" id="dr-domain">DOMAIN</span>
+            <h3 id="dr-title" style="font-size:1.08rem;font-weight:800;margin-top:0.35rem;"></h3>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+            <button type="button" class="btn btn-accent" id="dr-load-wb">Load in live workbench ↑</button>
+            <button type="button" class="btn btn-secondary" id="dr-close">Close</button>
+          </div>
+        </div>
+        <div class="prompt-box" id="dr-prompt"></div>
+        <div class="grid-2">
+          <div>
+            <span class="tag tag-fail" style="margin-bottom:0.45rem;" id="dr-base-heading">Flat ReAct Baseline · Trial 1</span>
+            <div class="mono" style="font-size:0.72rem;margin-bottom:0.45rem;" id="dr-base-meta"></div>
+            <div class="trace-list" id="dr-base-tools"></div>
+          </div>
+          <div>
+            <span class="tag tag-accent" style="margin-bottom:0.45rem;" id="dr-prod-heading">LangGraph Policy Agent · Trial 1</span>
+            <div class="mono" style="font-size:0.72rem;margin-bottom:0.45rem;" id="dr-prod-meta"></div>
+            <div class="trace-list" id="dr-prod-tools"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §05 WHERE AGENTS STILL FAIL -->
+    <section class="section" id="limits">
+      <div class="section-kicker">§05 · Regressions, Limits &amp; Trade-Offs</div>
+      <h2>Where multi-turn agents still fail</h2>
+      <div class="section-intro">
+        <p>
+          Eight of 30 tasks still fail at least one of three trials on the LangGraph Policy Agent, and two tasks regressed relative to the Flat ReAct Baseline. Every failure points to a specific limitation.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Two regressions</span>
+            <h3>airline_12 and telecom_13 dropped</h3>
+            <p>
+              <code>airline_12</code> went from 1/3 to 0/3: computing multi-leg business-upgrade fees under a $650 cap while keeping a Gold baggage waiver remains brittle. <code>telecom_13</code> went from 2/3 to 1/3 because the reflection loop sometimes pays the overdue bill before detecting contract end.
+            </p>
+          </div>
+          <div class="problem-stat">airline_12: 1/3 → 0/3 · telecom_13: 2/3 → 1/3</div>
+        </div>
+
+        <div class="card problem-card" style="border-top-color:var(--slate);">
+          <div>
+            <span class="tag tag-slate">Compound retail edits</span>
+            <h3>Multi-action pending orders still stall</h3>
+            <p>
+              <code>retail_59</code> (cancel one order and reroute another) and <code>retail_71</code> (fix an address and swap an item on the same pending order) both score 0/3 on both arms. <code>retail_38</code> reaches only 1/3. Smaller models struggle to compose two distinct mutations reliably.
+            </p>
+          </div>
+          <div class="problem-stat">retail_59 &amp; retail_71: 0/3 · retail_38: 1/3</div>
+        </div>
+
+        <div class="card problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Latency &amp; cost trade-off</span>
+            <h3>Reflection hops raise p95 latency 2.8×</h3>
+            <p>
+              Non-LLM graph overhead totals ~345 ms per run (<code>policy.verify</code> 1.4 ms, <code>hitl.approval_gate</code> 1.1 ms, <code>mcp.tool.call</code> 248.5 ms, <code>verify_post_state</code> 51.3 ms, <code>policy.load</code> 42.5 ms). Extra Bedrock turns push p50 from 6.5 s to 12.6 s, p95 from 11.0 s to 31.2 s, and cost from $0.0233 to $0.0316 per run.
+            </p>
+          </div>
+          <div class="problem-stat">p50: 6.5 s → 12.6 s · p95: 11.0 s → 31.2 s (+$0.0082/run)</div>
+        </div>
+      </div>
+
+      <footer class="footer-note">
+        <span>Tasks &amp; policies sourced from sierra-research/tau2-bench (n = 30 tasks, 180 live runs)</span>
+        <span>Claude Haiku 4.5 on AWS Bedrock · 47 offline pytest checks</span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

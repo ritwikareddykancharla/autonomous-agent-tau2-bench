@@ -1,0 +1,43 @@
+[project]
+name = "autonomous-agent-tau2-bench"
+version = "0.1.0"
+description = "Multi-step autonomous agent evaluated on tau2-bench (Retail, Airline & Telecom) with MCP read/write isolation, deterministic policy checks, durable human approval gates, and OpenTelemetry tracing."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.35.0",
+    "fastapi>=0.115.0",
+    "langgraph>=0.2.70",
+    "langgraph-checkpoint-sqlite>=2.0.0",
+    "mcp>=1.2.0",
+    "opentelemetry-api>=1.27.0",
+    "opentelemetry-sdk>=1.27.0",
+    "pydantic>=2.7.0",
+    "uvicorn>=0.32.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.3.0",
+    "ruff>=0.7.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tau2_agent"]
+
+[tool.ruff]
+line-length = 105
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

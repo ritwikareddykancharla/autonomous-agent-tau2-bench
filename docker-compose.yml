@@ -1,0 +1,9 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      AWS_REGION: us-west-2
+      TAU2_BEDROCK_MODEL_ID: us.anthropic.claude-haiku-4-5-20251001-v1:0
+      TAU2_CHECKPOINT_DB: /tmp/tau2_agent_checkpoints.db
